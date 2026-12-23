@@ -1,4 +1,4 @@
-# 希腊字母整活（GreekLetterChaos）
+# 希腊字母不酷？谁不喜欢看雷霆大字母（GreekLetterChaos）
 
 作者：SilentieLa
 
@@ -14,7 +14,7 @@ osu! 的 [tosu](https://github.com/tosuapp/tosu) 插件。打图时，段位封�
 
 1. 在本仓库的 [Releases](../../releases/latest) 下载 `GreekLetterChaos.zip` 并解压，把 `GreekLetterChaos` 文件夹放进 tosu 的 `static` 文件夹。
 2. 在 tosu 设置里打开游戏内叠加层（`ENABLE_INGAME_OVERLAY`），启动 osu!。
-3. 在游戏里按叠加层编辑快捷键（默认 `Ctrl + Shift + Space`），在画面左上角附近右键，添加“希腊字母整活”。
+3. 在游戏里按叠加层编辑快捷键（默认 `Ctrl + Shift + Space`），在画面左上角附近右键，添加“希腊字母不酷？谁不喜欢看雷霆大字母”。
 4. 把它拖到画面最左上角，右键点它选 `reset`，就会铺满整个画面。再按一次快捷键退出编辑。
 
 任何分辨率都会自动适应。用 OBS 的话，把浏览器源的宽高设成和游戏画面一样。

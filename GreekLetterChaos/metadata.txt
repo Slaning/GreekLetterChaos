@@ -1,6 +1,6 @@
 Usecase: Ingame Overlay, OBS Overlay
-Name: 希腊字母整活
-Version: 2.0.0
+Name: 希腊字母不酷？谁不喜欢看雷霆大字母
+Version: 2.0.1
 Author: SilentieLa
 CompatibleWith: Tosu
 Resolution: 3840x2160
