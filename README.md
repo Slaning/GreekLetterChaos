@@ -85,5 +85,3 @@ node test/run.mjs
 字母图案取自 osu!mania 社区段位谱面的封面，版权归原作者：
 
 - α β γ δ ε：Dan ~ REFORM ~（[2nd Pack](https://osu.ppy.sh/beatmapsets/1079998) 及配套单曲包）
-- ζ：[Dan ~ Reform ~ Missingmap](https://osu.ppy.sh/beatmapsets/2193535)
-- η：[Dan ~ REFORM ~ Finalmaps](https://osu.ppy.sh/beatmapsets/1188968)
