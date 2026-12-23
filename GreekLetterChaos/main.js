@@ -3,7 +3,7 @@
 
 /* ---------- 设置 ---------- */
 const S = {
-    enabled: true, guard: true, hotkey: true, intensity: '正常', preview: false,
+    enabled: true, guard: true, cool: false, hotkey: true, intensity: '正常', preview: false,
     fxScare: true, fxRandom: true, fxTier: true, fxBreak: true, fxKiai: true,
     fxMiss: true, fxIntro: true, fxResult: true,
     comboStep: 100, zoneMode: '自动识别', laneCenter: 50, laneWidth: 30, laneOpacity: 30, scareOpacity: 100,
@@ -14,18 +14,28 @@ const LEVEL = {
     '正常': { gap: 6000, rnd: [9000, 18000], n: 1, p: 0.6 },
     '发疯': { gap: 1500, rnd: [2500, 6000], n: 1.7, p: 1 },
 };
-const lv = () => LEVEL[S.intensity] || LEVEL['正常'];
+// 炫酷模式：不受约束的满屏演出。无视不挡谱、整活强度、不透明度和各项演出开关，只听总开关的。
+// max / letters 是同时进行的演出数和同屏字母数上限；step 是每多少连击冒一批；miss 是每次掉几个；burst 是 Kiai 里漩涡的间隔
+const COOL = { gap: 3000, rnd: [1500, 3300], n: 1.3, p: 1, max: 10, letters: 120, step: 50, miss: 2, burst: 6000 };
+const SUPER = { gap: 500, rnd: [350, 1000], n: 1.8, p: 1, max: 20, letters: 200, step: 10, miss: 5, burst: 2500 };
+let secret = false; // 不存盘，重启 tosu 后恢复
+const wild = () => S.cool || secret;
+const active = () => S.enabled || secret;
+const on = key => wild() || S[key];
+const guarded = () => S.guard && !wild();
+const lv = () => (secret ? SUPER : S.cool ? COOL : LEVEL[S.intensity] || LEVEL['正常']);
 const num = (v, d, lo, hi) => {
     const n = v === '' || v === null ? NaN : Number(v);
     return Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : d));
 };
-let gotSettings = false;
+let gotSettings = false, nextRandom = 0;
 function applySettings(m) {
-    const was = S.enabled, wasGuard = S.guard;
+    const was = S.enabled, wasGuard = S.guard, wasCool = S.cool;
     for (const k in S) {
         if (!(k in m) || m[k] === undefined) continue;
         S[k] = typeof S[k] === 'boolean' ? m[k] === true || m[k] === 'true' : m[k];
     }
+    if (secret && was && !S.enabled) secret = false; // 在设置里关总开关，什么模式都会停
     S.comboStep = num(S.comboStep, 100, 1, 100000);
     S.laneCenter = num(S.laneCenter, 50, 0, 100);
     S.laneWidth = num(S.laneWidth, 30, 0, 100);
@@ -33,10 +43,11 @@ function applySettings(m) {
     S.scareOpacity = num(S.scareOpacity, 100, 5, 100);
     resize();
     if (!DEMO) {
-        setPreview(S.preview && S.enabled);
-        if (was && !S.enabled) stopAll();
-        if (gotSettings && (was !== S.enabled || (S.enabled && wasGuard !== S.guard))) toast();
+        setPreview(S.preview && active());
+        if (was && !active()) stopAll();
+        if (gotSettings && (was !== S.enabled || (S.enabled && (wasGuard !== S.guard || wasCool !== S.cool)))) toast();
     }
+    if (wasCool !== S.cool) nextRandom = S.cool ? 0 : now() + R(...lv().rnd); // 打开后马上开演
     showTiers();
     gotSettings = true;
 }
@@ -118,7 +129,7 @@ function maniaZone() {
 }
 /** 读谱区的左右边缘；没在打图时为 null */
 function zone() {
-    if (!demoing && (!inPlay || !P || P.failed)) return null;
+    if (!demoing && (!inPlay || !P)) return null;
     if (S.zoneMode === '手动') {
         const c = W * S.laneCenter / 100, w = W * S.laneWidth / 100;
         return w ? { x0: c - w / 2, x1: c + w / 2 } : null;
@@ -129,7 +140,7 @@ function zone() {
 }
 /** 可以放字母的地方。不挡谱时是轨道左右两侧的空地，否则是整个画面 */
 function spots() {
-    const z = S.guard ? zone() : null, m = H * 0.02;
+    const z = guarded() ? zone() : null, m = H * 0.02;
     return (z ? [[0, z.x0 - m], [z.x1 + m, W]] : [[0, W]])
         .filter(([a, b]) => b - a >= H * 0.1)
         .map(([x0, x1]) => ({ x0, x1, w: x1 - x0, h: H, x: (x0 + x1) / 2, y: H / 2 }));
@@ -176,7 +187,7 @@ const ready = Promise.all(LETTERS.map(L => Promise.all(L.f.map(async n => {
 })).then(s => { L.s = s.filter(Boolean); })));
 const spr = L => pick((L || pick(LETTERS)).s);
 
-let layer = 0, frameZone = null;
+let layer = 0, frameZone = null, onScreen = 0;
 /**
  * 画一个完整字母：只做等比缩放、旋转和整体透明度，不改字形和颜色。
  * 每个字母是一个独立的 GPU 图层，每帧只改位置，不重绘像素。
@@ -185,7 +196,7 @@ let layer = 0, frameZone = null;
 function put(s, x, y, h, rot = 0, al = 1) {
     if (al <= 0.004 || h < 1) return;
     const z = frameZone;
-    if (z && (S.guard || !layer)) {
+    if (z && !wild() && (S.guard || !layer)) {
         const hw = (abs(cos(rot)) * h * s.ar + abs(sin(rot)) * h) / 2, m = H * 0.015;
         const gap = max(z.x0 - x - hw, x - hw - z.x1); // 与读谱区的距离，负数表示压上了
         al *= S.guard ? prog(gap, 0, m) : lerp(S.laneOpacity / 100, 1, prog(gap, -m, m));
@@ -203,9 +214,10 @@ function put(s, x, y, h, rot = 0, al = 1) {
 }
 /** 一帧画完：把这帧没用到的图层藏起来 */
 function flush() {
+    onScreen = 0;
     for (const p of pools) for (let k = 0; k < 2; k++) {
         for (let i = p.use[k]; i < p.shown[k]; i++) p.els[k][i].style.visibility = 'hidden';
-        p.shown[k] = p.use[k]; p.use[k] = 0;
+        onScreen += p.use[k]; p.shown[k] = p.use[k]; p.use[k] = 0;
     }
 }
 const shakeX = a => (a ? a * sin(clock / 8.5) : 0);
@@ -213,11 +225,11 @@ const shakeY = a => (a ? a * cos(clock / 6.7) : 0);
 
 /* ---------- 演出管理 ---------- */
 // 每个演出：{ top: 是否画在最上层, step(dt) 返回 false 表示结束, draw() }
-let fx = [], raf = 0, last = 0, paused = false, clock = 0, bpm = 120, lastScare = -1e9, allLoaded = false;
+let fx = [], shows = 0, raf = 0, last = 0, paused = false, clock = 0, bpm = 120, lastScare = -1e9, allLoaded = false;
 
 function add(e) {
     if (!allLoaded) return;
-    fx.push(e);
+    fx.push(e); shows++;
     wake();
 }
 function wake() {
@@ -246,12 +258,18 @@ function frame(ts) {
 /* ---------- 跳脸 ---------- */
 /** 让字母完整放进这块地方的最大高度 */
 const fit = (s, r, k) => min(r.h * k, r.w * 0.88 / s.ar);
-const so = () => S.scareOpacity / 100;
+const so = () => (wild() ? 1 : S.scareOpacity / 100);
+/** 跳脸的位置：炫酷模式随机占满全屏、两半或三份 */
+function stagesFor() {
+    const n = wild() ? pick([1, 1, 2, 3]) : 1;
+    if (n === 1) return spots();
+    return Array.from({ length: n }, (_, i) => ({ x0: W * i / n, x1: W * (i + 1) / n, w: W / n, h: H, x: W * (i + 0.5) / n, y: H / 2 }));
+}
 // 每种跳脸在每块空地上各演一份：不挡谱时两侧同时出现，否则在画面正中
 const SCARES = {
     // 从远处瞬间冲到脸上
     slam(L) {
-        const s = spr(L), A = spots(), rot = R(-0.1, 0.1);
+        const s = spr(L), A = stagesFor(), rot = R(-0.1, 0.1);
         let t = 0;
         return {
             top: true,
@@ -268,7 +286,7 @@ const SCARES = {
     },
     // 从天上砸下来，停一下再掉出屏幕
     drop(L) {
-        const s = spr(L), A = spots(), dir = pick([-1, 1]);
+        const s = spr(L), A = stagesFor(), dir = pick([-1, 1]);
         let t = 0;
         return {
             top: true,
@@ -285,7 +303,7 @@ const SCARES = {
     },
     // 从角落打着转飞到脸上
     spin(L) {
-        const s = spr(L), A = spots(), dir = pick([-1, 1]), fy = R(-0.1, 1.1), fx0 = pick([0, 1]);
+        const s = spr(L), A = stagesFor(), dir = pick([-1, 1]), fy = R(-0.1, 1.1), fx0 = pick([0, 1]);
         let t = 0;
         return {
             top: true,
@@ -303,7 +321,7 @@ const SCARES = {
     },
     // 一群小字母汇聚，合成一个大字母
     swarm(L) {
-        const s = spr(L), A = spots(), n = A.length > 1 ? 10 : 18;
+        const s = spr(L), A = stagesFor(), n = A.length > 1 ? 10 : 18;
         const kids = A.flatMap(r => Array.from({ length: n }, (_, i) => ({ s: spr(), r, a: i / n * TAU + R(-0.1, 0.1), d: R(0, 130), v: R(-8, 8) })));
         let t = 0, done = false;
         return {
@@ -319,7 +337,7 @@ const SCARES = {
     },
     // 从侧面整个滑进来，晃两下再缩回去
     slide(L) {
-        const s = spr(L), A = spots(), d = pick([-1, 1]), r = d < 0 ? A[0] : A[A.length - 1], ky = R(0.42, 0.58);
+        const s = spr(L), A = stagesFor(), d = pick([-1, 1]), r = d < 0 ? A[0] : A[A.length - 1], ky = R(0.42, 0.58);
         let t = 0;
         return {
             top: true,
@@ -333,7 +351,7 @@ const SCARES = {
     },
 };
 function scare(L, kind, force) {
-    if (!S.fxScare && !force) return false;
+    if (!on('fxScare') && !force) return false;
     if (!force && now() - lastScare < lv().gap) return false;
     lastScare = now();
     add(SCARES[kind || pick(['slam', 'slam', 'drop', 'spin', 'swarm', 'slide'])](L));
@@ -409,7 +427,7 @@ function dvd(ms = 9000) {
 // 漩涡：吸到中间再甩出去
 function vortex() {
     const A = spots(); if (!A.length) return;
-    const n = round(22 * cl(lv().n, 0.7, 1.3) / A.length);
+    const n = round(22 * cl(lv().n, 0.7, 1.8) / A.length);
     const b = A.flatMap(r => Array.from({ length: n }, (_, i) => ({ r, D: hypot(r.w, r.h) * 0.58, s: spr(LETTERS[i % 7]), a: i / n * TAU, h: min(R(0.1, 0.18) * H, r.w * 0.35), v: R(-6, 6), k: R(0.95, 1.3), o: R(-0.25, 0.25) })));
     let t = 0;
     add({
@@ -485,13 +503,13 @@ function dance() {
 }
 // Miss：读谱区旁边掉一个
 let lastMiss = -1e9;
-function missDrop() {
-    if (now() - lastMiss < 180) return;
+function missDrop(force) {
+    if (!force && now() - lastMiss < (wild() ? 60 : 180)) return;
     const A = spots(); if (!A.length) return;
     lastMiss = now();
-    const s = spr(), h = H * 0.15, z = zone(), dir = pick([-1, 1]), r = dir < 0 ? A[0] : A[A.length - 1];
+    const s = spr(), h = H * (wild() ? R(0.15, 0.32) : 0.15), z = wild() ? null : zone(), dir = pick([-1, 1]), r = dir < 0 ? A[0] : A[A.length - 1];
     const side = h * 0.75 + H * 0.02;
-    let x = z ? (dir < 0 ? z.x0 - side : z.x1 + side) : W * (0.5 + dir * 0.2), y = H * 0.5, t = 0, vy = -H * 0.75;
+    let x = z ? (dir < 0 ? z.x0 - side : z.x1 + side) : wild() ? W * R(0.08, 0.92) : W * (0.5 + dir * 0.2), y = H * 0.5, t = 0, vy = -H * 0.75;
     if (x < 0 || x > W) x = r.x;
     const vx = dir * R(0.12, 0.35) * H, vr = dir * R(3, 7);
     add({
@@ -530,7 +548,7 @@ function placeTiers() {
     tiers.style.right = side === 'left' ? 'auto' : H * 0.011 + 'px';
     tiers.style.visibility = side ? 'visible' : 'hidden';
 }
-function showTiers() { placeTiers(); tiers.classList.toggle('show', (inPlay || demoing) && S.fxTier && S.enabled); }
+function showTiers() { placeTiers(); tiers.classList.toggle('show', (inPlay || demoing) && on('fxTier') && active()); }
 function setTier(n, falling) {
     [...tiers.children].forEach((im, i) => {
         const on = i < n;
@@ -544,7 +562,7 @@ function setTier(n, falling) {
 let toastTimer = 0;
 /** 切换后在读谱区以外显示一下当前状态 */
 function toast(msg, ms = 1800) {
-    toastBox.textContent = msg || (!S.enabled ? '希腊字母：关' : S.guard ? '希腊字母：开（不挡谱）' : '希腊字母：开（全屏）');
+    toastBox.textContent = msg || (secret ? '配得上的人' : !S.enabled ? '希腊字母：关' : S.cool ? '希腊字母：炫酷模式' : S.guard ? '希腊字母：开（不挡谱）' : '希腊字母：开（全屏）');
     const z = zone();
     // 打图时放到较宽的一侧，其余时候放正中偏上
     const [a, b] = z ? (z.x0 > W - z.x1 ? [0, z.x0] : [z.x1, W]) : [0, W];
@@ -561,20 +579,63 @@ function toast(msg, ms = 1800) {
 // 聊天栏打开后 0.9 秒内又关上，就当作一次切换；正常看聊天不会触发。
 // 游戏内叠加层、OBS、浏览器可能同时开着这个插件，都会看到同一次手势。
 // 所以下一档按“聊天栏打开那一刻”的状态来算，各处算出的结果相同，不会连跳两档。
-let chatWas = null, chatAt = -1e9, chatFrom = null, me = '';
+// tosu 每 100~150 毫秒才刷新一次聊天栏状态，所以要等连按停下来再统一结算。
+let chatWas = null, me = '';
+let burst = null; // 一串连按：{ from 开始时的状态, at 每次变化的时间, opened 最近一次打开, closes 快速关上的次数 }
 function hotkey(d) {
     const st = d.settings && d.settings.chatVisibilityStatus;
     if (!st) return;
-    const open = Number(st.number) > 0;
-    if (open && chatWas === false) { chatAt = now(); chatFrom = { enabled: S.enabled, guard: S.guard }; }
-    if (!open && chatWas && chatFrom && now() - chatAt < 900 && S.hotkey) cycle(chatFrom);
-    if (!open) chatFrom = null;
+    const open = Number(st.number) > 0, t = now(), flip = chatWas !== null && open !== chatWas;
     chatWas = open;
+    if (t < muted) { burst = null; return; }
+    if (flip && !burst && open) burst = { from: { enabled: S.enabled, guard: S.guard, cool: S.cool }, at: [], opened: t, closes: 0 };
+    if (!burst) return;
+    if (flip) {
+        burst.at.push(t);
+        if (open) burst.opened = t; else if (t - burst.opened < 900) burst.closes++;
+    }
+    if (t - burst.at[burst.at.length - 1] < (open ? 900 : 330)) return;
+    const b = burst; burst = null;
+    if (!S.hotkey || secret || !b.closes) return;
+    let to = b.from;
+    for (let i = 0; i < b.closes; i++) to = step(to);
+    if (!switched || t - switched.t > 1500) switched = { from: b.from, t };
+    switchTo(to);
 }
-/** 开（不挡谱） → 开（全屏） → 关 → 开（不挡谱） */
-function cycle(from) {
-    const next = !from.enabled ? { enabled: true, guard: true } : from.guard ? { enabled: true, guard: false } : { enabled: false, guard: true };
-    if (S.enabled === next.enabled && S.guard === next.guard) return; // 别处已经切好了
+
+/* ---------- F8 监听程序 ---------- */
+// 聊天栏状态刷新太慢，数不准连按。helper/F8Listener.cs 直接数按键，按满时发 worthy，停手后发 rest。
+// 没运行它时每 5 秒试连一次，其余功能不受影响。
+let muted = 0;       // 这之前聊天栏的开关都属于连按，不拿来切档
+let switched = null; // 最近一次用 F8 切档：{ from 切之前的状态, t }
+function onHelper(news) {
+    if (news === 'rest') muted = now() + 400; // 等 tosu 报完最后几次变化
+    if (news !== 'worthy') return;
+    muted = Infinity; burst = null;
+    if (!S.hotkey) return;
+    // 连按刚开始的几下可能已经被当成切档，退回去
+    if (switched && now() - switched.t < 1500) switchTo(switched.from);
+    switched = null;
+    toggleSecret();
+}
+function connectHelper() {
+    const es = new EventSource('http://127.0.0.1:24727/');
+    es.onmessage = e => onHelper(e.data);
+    es.onerror = () => { es.close(); if (muted === Infinity) muted = 0; setTimeout(connectHelper, 5000); };
+}
+function toggleSecret() {
+    secret = !secret;
+    clearAll(); toast(); showTiers();
+    if (!active()) { setPreview(false); stopAll(); }
+    nextRandom = secret ? 0 : now() + R(...lv().rnd);
+}
+/** 开（不挡谱） → 开（全屏） → 炫酷模式 → 关 → 开（不挡谱） */
+const step = c => (!c.enabled ? { enabled: true, guard: true, cool: false }
+    : c.cool ? { enabled: false, guard: true, cool: false }
+    : c.guard ? { enabled: true, guard: false, cool: false }
+    : { enabled: true, guard: true, cool: true });
+function switchTo(next) {
+    if (Object.keys(next).every(k => S[k] === next[k])) return; // 别处已经切好了
     applySettings(next);
     // 存进 tosu，下次打开还是这个状态
     fetch(`/api/counters/settings/${encodeURIComponent(me)}`, {
@@ -584,18 +645,27 @@ function cycle(from) {
 }
 
 /* ---------- 游戏逻辑 ---------- */
-let P = null, nextRandom = 0, demoing = false, hinted = false;
-const fresh = () => ({ combo: 0, miss: 0, total: 0, live: -1e9, kiai: false, brk: false, failed: false });
+let P = null, nextBurst = 0, demoing = false, hinted = false;
+const fresh = () => ({ combo: 0, miss: 0, total: 0, live: -1e9, kiai: false, brk: false, dead: false, diedAt: -1e9, diedTotal: 0 });
 const schedule = () => { nextRandom = now() + R(...lv().rnd); };
 
 function randomEvent() {
     const c = [() => rain(14), () => rain(14), () => barrage(10), () => dvd(), () => vortex()];
-    if (S.fxScare) c.push(() => scare(null, 'slide', true), () => scare(null, 'slide', true), () => scare(null, null, true));
+    if (on('fxScare')) c.push(() => scare(null, 'slide', true), () => scare(null, 'slide', true), () => scare(null, null, true));
+    if (secret) for (const k of ['slam', 'drop', 'spin', 'swarm']) c.push(() => scare(null, k, true));
     pick(c)();
 }
+/** 还能不能再加演出 */
+const room = () => fx.length < (lv().max || 8) && (!wild() || onScreen < lv().letters);
+/** 炫酷模式：连击途中也不停地冒字母 */
+function coolCombo(c) {
+    const every = lv().step;
+    if (floor(c / every) > floor(P.combo / every) && room()) pick([() => rain(6), () => barrage(6), () => { missDrop(true); missDrop(true); }])();
+}
 function onCombo(c) {
+    if (wild()) coolCombo(c);
     const n = floor(c / S.comboStep), was = floor(P.combo / S.comboStep);
-    if (n <= was || !S.fxTier) return;
+    if (n <= was || !on('fxTier')) return;
     if (n <= 7) { setTier(n); tierUp(n - 1); } // 一次跨多档也只演最高档
     else if (n % 2 === 0) { tierUp(6); if (n % 4 === 0) vortex(); }
     else rain(16);
@@ -603,19 +673,19 @@ function onCombo(c) {
 function onBreak(lost) {
     const L = LETTERS[max(0, min(7, tier) - 1)];
     const big = lost >= min(50, S.comboStep);
-    if (big && S.fxBreak) fallOff(L);
+    if (big && on('fxBreak')) fallOff(L);
     if (tier) setTier(0, true);
-    if (big && random() < lv().p) setTimeout(() => { if (inPlay && !paused) scare(L); }, S.fxBreak ? 1100 : 0);
+    if (big && random() < lv().p) setTimeout(() => { if (inPlay && !paused) scare(L); }, on('fxBreak') ? 1100 : 0);
 }
 function onFail() {
     clearAll();
     setTier(0, true);
-    if (S.fxScare) scare(LETTERS[6], 'slam', true);
+    if (on('fxScare')) scare(LETTERS[6], 'slam', true);
     rain(26);
 }
 function begin() {
     clearAll(); P = fresh(); setTier(0); schedule();
-    if (S.fxIntro) parade(1750, true);
+    if (on('fxIntro')) parade(1750, true);
 }
 function stopAll() {
     inPlay = false; P = null;
@@ -642,10 +712,10 @@ function track(d) {
 function onData(d) {
     if (!d || !d.state) return;
     track(d); hotkey(d);
-    if (demoing || !S.enabled) return;
+    if (demoing || !active()) return;
     const play = d.state.name === 'play' && game.ok, p = d.play || {}, b = d.beatmap || {};
     if (play !== inPlay) {
-        const finished = inPlay && P && !P.failed && P.total > 0 && d.state.name === 'resultScreen', rank = P && P.rank;
+        const finished = inPlay && P && !P.dead && P.total > 0 && d.state.name === 'resultScreen', rank = P && P.rank;
         inPlay = play;
         if (play) {
             const seen = Object.values(p.hits || {}).some(v => v > 0);
@@ -654,65 +724,73 @@ function onData(d) {
             else { clearAll(); P.live = 1e12; schedule(); } // 中途打开开关：直接接上当前进度
         } else {
             P = null; clearAll(); setTier(0); setPaused(false);
-            if (finished && S.fxResult) parade(3300, /^(X|S|SS|A)H?$/i.test(rank || (p.rank && p.rank.current) || ''));
+            if (finished && on('fxResult')) parade(3300, /^(X|S|SS|A)H?$/i.test(rank || (p.rank && p.rank.current) || ''));
         }
         showTiers();
     }
     if (!play) return;
     const h = p.hits || {}, live = (b.time && b.time.live) || 0;
-    setPaused(isPaused(d, live));
-
     const miss = h['0'] | 0, combo = (p.combo && p.combo.current) | 0;
     const total = miss + (h['50'] | 0) + (h['100'] | 0) + (h['300'] | 0) + (h.geki | 0) + (h.katu | 0);
+    // tosu 的 failed 只表示血量见底。NoFail、多人模式里还会继续打，所以不能当成这局结束。
+    // 死亡时音乐会停，看起来和暂停一样，这时不能把死亡演出藏起来。
+    const empty = !!p.failed && total > 0 && !/NF/i.test((p.mods && p.mods.name) || '');
+    setPaused(isPaused(d, live) && !empty);
     const rate = b.stats && b.stats.bpm && Number(b.stats.bpm.realtime);
     if (rate > 0) bpm = rate;
 
     // 重开或回放倒退：重置，不当成断连
     if (total < P.total || live < P.live - 1500) {
         if (total === 0) begin();
-        P.total = total; P.miss = miss; P.combo = combo; P.live = live; P.failed = !!p.failed;
+        P.total = total; P.miss = miss; P.combo = combo; P.live = live; P.dead = false;
         setTier(min(7, floor(combo / S.comboStep)));
         return;
     }
     P.live = live;
     if (paused) return;
 
-    if (p.failed && !P.failed) { P.failed = true; onFail(); }
-    if (P.failed) return;
+    if (!empty) P.dead = false;
+    else if (!P.dead && now() - P.diedAt > 15000) { P.dead = true; P.diedAt = now(); P.diedTotal = total; onFail(); }
+    if (P.dead && total > P.diedTotal + 2) P.dead = false; // 还有新的判定，说明没有真的结束
+    if (P.dead) { P.combo = combo; P.miss = miss; P.total = total; return; }
 
     if (combo > P.combo) onCombo(combo);
     else if (combo < P.combo && total > P.total) onBreak(P.combo);
-    if (miss > P.miss && S.fxMiss) missDrop();
+    if (miss > P.miss && on('fxMiss')) for (let i = lv().miss || 1; i--;) missDrop(wild());
     P.combo = combo; P.miss = miss; P.total = total;
     if (p.rank && p.rank.current && total) P.rank = p.rank.current;
 
-    const kiai = !!b.isKiai && S.fxKiai;
-    if (kiai && !P.kiai) { vortex(); dance(); }
-    if (!kiai && party) party.end = true;
+    const kiai = !!b.isKiai && on('fxKiai');
+    if (kiai && !P.kiai) { vortex(); dance(); nextBurst = now() + (lv().burst || 0); }
+    else if (kiai && wild() && now() > nextBurst) { nextBurst = now() + lv().burst; vortex(); }
+    if (secret && total > 0) dance(); // 全程蹦迪
+    else if (!kiai && party) party.end = true;
     P.kiai = kiai;
 
     const brk = !!b.isBreak && total > 0;
-    if (brk && !P.brk) { if (!scare(null, 'slide') && S.fxRandom) dvd(6000); }
+    if (brk && !P.brk) { if (!scare(null, 'slide') && on('fxRandom')) dvd(6000); }
     P.brk = brk;
 
-    if (S.fxRandom && total > 0 && now() > nextRandom) {
+    if (on('fxRandom') && total > 0 && now() > nextRandom) {
         schedule();
-        if (fx.length < 8) randomEvent();
+        if (room()) randomEvent();
     }
 }
-/** tosu 4.15.2 之前没有暂停状态，改看谱面时间是不是停住了 */
-let stillAt = 0, stillLive = null;
+/** 是否暂停。tosu 4.15.2 之前没有这个状态，改看谱面时间是不是停住了 */
+let stillAt = 0, stillLive = null, pausedAt = 0;
 function isPaused(d, live) {
-    if (d.game && typeof d.game.paused === 'boolean') return d.game.paused;
-    if (live !== stillLive) { stillLive = live; stillAt = now(); return false; }
-    return live > 0 && now() - stillAt > 350;
+    // 新版的 paused 也只是“这次刷新时间没走”，偶尔会误报，所以同样要持续一小段才算
+    const still = d.game && typeof d.game.paused === 'boolean' ? d.game.paused : live > 0 && live === stillLive;
+    stillLive = live;
+    if (!still) { stillAt = now(); return false; }
+    return now() - stillAt > 280;
 }
 function setPaused(v) {
     if (v === paused) return;
     paused = v;
     stage.classList.toggle('off', v);
-    if (v) { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
-    else { schedule(); if (fx.length) wake(); }
+    if (v) { pausedAt = now(); if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+    else { nextRandom += now() - pausedAt; if (fx.length) wake(); }
 }
 
 /* ---------- 预览 ---------- */
@@ -737,10 +815,13 @@ const SHOW = [
 ];
 let demoTimer = 0, demoI = 0;
 const autoplay = on => {
-    clearInterval(demoTimer); demoTimer = 0;
+    clearTimeout(demoTimer); demoTimer = 0;
     if (!on) return;
-    const go = () => SHOW[demoI++ % SHOW.length][1]();
-    go(); demoTimer = setInterval(go, 2600);
+    const go = () => {
+        if (room()) SHOW[demoI++ % SHOW.length][1]();
+        demoTimer = setTimeout(go, S.cool ? 1200 : 2600);
+    };
+    go();
 };
 function setPreview(on) {
     if (on === demoing) return;
@@ -753,6 +834,7 @@ function demoPanel() {
     const btn = (name, fn) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => fn(b); box.append(b); return b; };
     const p = document.createElement('p'); p.textContent = '点按钮看单个演出。中间暗色条代表读谱区。'; box.append(p);
     btn('不挡谱：开', b => { S.guard = !S.guard; b.textContent = `不挡谱：${S.guard ? '开' : '关'}`; });
+    btn('炫酷模式：关', b => { S.cool = !S.cool; b.textContent = `炫酷模式：${S.cool ? '开' : '关'}`; });
     btn('▶ 自动轮播', b => { const on = !demoTimer; autoplay(on); b.textContent = on ? '■ 停止轮播' : '▶ 自动轮播'; });
     for (const [name, fn] of SHOW) btn(name, fn);
 }
@@ -786,17 +868,18 @@ ready.then(() => {
         if (Array.isArray(v)) v = Object.fromEntries(v.map(x => [x.uniqueID, x.value]));
         applySettings(v);
     });
+    connectHelper();
     connect('/websocket/v2', ws => ws.send('applyFilters:' + JSON.stringify([
         'state', 'game', 'client',
         { field: 'settings', keys: ['chatVisibilityStatus', 'resolution'] },
         { field: 'folders', keys: ['skin'] },
-        { field: 'play', keys: ['failed', 'hits', 'combo', 'rank', 'mode'] },
+        { field: 'play', keys: ['failed', 'hits', 'combo', 'rank', 'mode', { field: 'mods', keys: ['name'] }] },
         { field: 'beatmap', keys: ['isKiai', 'isBreak', 'time', 'mode', { field: 'stats', keys: ['bpm', 'cs'] }] },
     ])), onData, () => { chatWas = null; if (inPlay && !demoing) stopAll(); });
 });
 window.__glc = {
     S, SHOW, game, applySettings, onData, zone, spots, parseSkin, maniaZone, setSkin(v) { maniaSkin = v; placeTiers(); },
-    get fx() { return fx.length; }, get running() { return !!raf; }, get tier() { return tier; }, get size() { return [W, H]; },
+    get fx() { return fx.length; }, get shows() { return shows; }, get running() { return !!raf; }, get tier() { return tier; }, get secret() { return secret; }, get size() { return [W, H]; },
     get vis() { return [...stage.querySelectorAll('#low img,#high img')].filter(e => e.style.visibility === 'visible'); },
 };
 })();

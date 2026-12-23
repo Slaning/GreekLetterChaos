@@ -11,3 +11,10 @@ jobs:
         with:
           node-version: 22
       - run: node test/run.mjs
+  helper:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: helper\build.cmd
+        shell: cmd
+      - run: python pack.py

@@ -16,10 +16,18 @@
         "value": true
     },
     {
+        "uniqueID": "cool",
+        "type": "checkbox",
+        "title": "炫酷模式",
+        "description": "不受任何约束的满屏超级演出：会挡住读谱区，并无视“不遮挡读谱区”、整活强度、不透明度和下面的各项演出开关。",
+        "options": [],
+        "value": false
+    },
+    {
         "uniqueID": "hotkey",
         "type": "checkbox",
         "title": "游戏内切换：快速连按两次 F8",
-        "description": "在游戏里快速打开再关上聊天栏，就会依次切换：开（不挡谱）→ 开（全屏）→ 关。稳定版和 lazer 都可用。",
+        "description": "在游戏里快速打开再关上聊天栏，就会依次切换：开（不挡谱）→ 开（全屏）→ 炫酷模式 → 关。稳定版和 lazer 都可用。",
         "options": [],
         "value": true
     },

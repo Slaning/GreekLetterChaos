@@ -1,6 +1,6 @@
 Usecase: Ingame Overlay, OBS Overlay
 Name: 希腊字母不酷？谁不喜欢看雷霆大字母
-Version: 2.0.1
+Version: 2.1.0
 Author: SilentieLa
 CompatibleWith: Tosu
 Resolution: 3840x2160
