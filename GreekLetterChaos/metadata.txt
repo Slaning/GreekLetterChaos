@@ -1,0 +1,7 @@
+Usecase: Ingame Overlay, OBS Overlay
+Name: 希腊字母整活
+Version: 2.0.0
+Author: SilentieLa
+CompatibleWith: Tosu
+Resolution: 3840x2160
+Notes: 仅用于 osu!mania 4K。段位希腊字母跳脸、下落、弹幕、蹦迪，连击升段 α→η。不挡读谱区，游戏内连按两次 F8 切换。

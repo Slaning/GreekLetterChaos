@@ -1,0 +1,185 @@
+[
+    {
+        "uniqueID": "enabled",
+        "type": "checkbox",
+        "title": "总开关",
+        "description": "仅用于 osu!mania 4K。关掉后画面上什么都不显示，也不占性能。",
+        "options": [],
+        "value": true
+    },
+    {
+        "uniqueID": "guard",
+        "type": "checkbox",
+        "title": "不遮挡读谱区",
+        "description": "所有字母（包括跳脸）只出现在轨道两侧。关掉后可以满屏乱飞。",
+        "options": [],
+        "value": true
+    },
+    {
+        "uniqueID": "hotkey",
+        "type": "checkbox",
+        "title": "游戏内切换：快速连按两次 F8",
+        "description": "在游戏里快速打开再关上聊天栏，就会依次切换：开（不挡谱）→ 开（全屏）→ 关。稳定版和 lazer 都可用。",
+        "options": [],
+        "value": true
+    },
+    {
+        "uniqueID": "intensity",
+        "type": "options",
+        "title": "整活强度",
+        "description": "收敛：偶尔来一下；正常：节目效果和可玩性兼顾；发疯：别想好好打图了。",
+        "options": [
+            "收敛",
+            "正常",
+            "发疯"
+        ],
+        "value": "正常"
+    },
+    {
+        "uniqueID": "preview",
+        "type": "checkbox",
+        "title": "预览模式",
+        "description": "打开后不打图也会自动循环播放，用来看效果。看完记得关。",
+        "options": [],
+        "value": false
+    },
+    {
+        "uniqueID": "h1",
+        "type": "header",
+        "title": "演出开关",
+        "description": "",
+        "options": [],
+        "value": ""
+    },
+    {
+        "uniqueID": "fxScare",
+        "type": "checkbox",
+        "title": "跳脸",
+        "description": "断连、死亡、休息段和随机时刻，字母突然冲出来。",
+        "options": [],
+        "value": true
+    },
+    {
+        "uniqueID": "fxRandom",
+        "type": "checkbox",
+        "title": "随机整活",
+        "description": "每隔一段时间随机来一个：下落、弹幕、弹跳、侧滑……",
+        "options": [],
+        "value": true
+    },
+    {
+        "uniqueID": "fxTier",
+        "type": "checkbox",
+        "title": "连击升段",
+        "description": "连击每到一档升一级：α β γ δ ε ζ η。",
+        "options": [],
+        "value": true
+    },
+    {
+        "uniqueID": "fxBreak",
+        "type": "checkbox",
+        "title": "断连坠落",
+        "description": "断连时当前段位的字母整个掉下去。",
+        "options": [],
+        "value": true
+    },
+    {
+        "uniqueID": "fxKiai",
+        "type": "checkbox",
+        "title": "Kiai 蹦迪",
+        "description": "进入 Kiai 时字母卷成漩涡再甩开，然后跟着 BPM 跳。",
+        "options": [],
+        "value": true
+    },
+    {
+        "uniqueID": "fxMiss",
+        "type": "checkbox",
+        "title": "Miss 掉字母",
+        "description": "每次 Miss 从读谱区旁边掉下来一个字母。",
+        "options": [],
+        "value": true
+    },
+    {
+        "uniqueID": "fxIntro",
+        "type": "checkbox",
+        "title": "开场亮相",
+        "description": "开始打图时七个字母依次登场。",
+        "options": [],
+        "value": true
+    },
+    {
+        "uniqueID": "fxResult",
+        "type": "checkbox",
+        "title": "结算演出",
+        "description": "打完后在结算画面演一段。",
+        "options": [],
+        "value": true
+    },
+    {
+        "uniqueID": "h2",
+        "type": "header",
+        "title": "数值调整",
+        "description": "",
+        "options": [],
+        "value": ""
+    },
+    {
+        "uniqueID": "comboStep",
+        "type": "number",
+        "title": "每升一段需要的连击",
+        "description": "默认 100：α 在 100 连，η 在 700 连。",
+        "options": [],
+        "value": 100
+    },
+    {
+        "uniqueID": "scareOpacity",
+        "type": "number",
+        "title": "跳脸不透明度（%）",
+        "description": "",
+        "options": [],
+        "value": 100
+    },
+    {
+        "uniqueID": "laneOpacity",
+        "type": "number",
+        "title": "全屏时，读谱区内字母的不透明度（%）",
+        "description": "只在关闭“不遮挡读谱区”时有用，跳脸不受影响。",
+        "options": [],
+        "value": 30
+    },
+    {
+        "uniqueID": "h3",
+        "type": "header",
+        "title": "读谱区位置",
+        "description": "",
+        "options": [],
+        "value": ""
+    },
+    {
+        "uniqueID": "zoneMode",
+        "type": "options",
+        "title": "识别方式",
+        "description": "自动识别：读取当前皮肤的 4K 轨道位置。lazer 读不到皮肤，按默认居中布局估算；位置不对时改用手动。",
+        "options": [
+            "自动识别",
+            "手动"
+        ],
+        "value": "自动识别"
+    },
+    {
+        "uniqueID": "laneCenter",
+        "type": "number",
+        "title": "手动：中心位置（%）",
+        "description": "0 是最左，100 是最右。",
+        "options": [],
+        "value": 50
+    },
+    {
+        "uniqueID": "laneWidth",
+        "type": "number",
+        "title": "手动：宽度（%）",
+        "description": "占画面宽度的百分比。",
+        "options": [],
+        "value": 30
+    }
+]
